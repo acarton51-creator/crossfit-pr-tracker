@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>CrossFit PR Tracker</title>
+  <meta name="theme-color" content="#0d0b17">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PR Tracker">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- Chart.js CDN for radar chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* Root variables for colors and sizing */
+    :root {
+      --bg-color: #0d0b17;
+      --card-bg: #1a132e;
+      --primary: #8ef0c5; /* neon green */
+      --secondary: #ff6fcf; /* neon pink */
+      --highlight: #f5a623; /* gold/orange */
+      --text-color: #e8e6ed;
+      --muted-text: #8f7fb4;
+      --border-color: #2c2345;
+      --nav-height: 60px;
+      --transition-duration: 0.3s;
+      --radius: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', 'Roboto', sans-serif;
+      background: var(--bg-color);
+      color: var(--text-color);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3 {
+      margin: 0.5rem 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Pages */
+    main {
+      flex: 1;
+      padding-bottom: var(--nav-height);
+    }
+
+    section.page {
+      display: none;
+      padding: 1rem;
+      padding-bottom: 3rem;
+      animation: fadeIn var(--transition-duration) ease forwards;
+    }
+
+    section.page.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Navigation bar */
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--nav-height);
+      background: var(--card-bg);
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      z-index: 100;
+    }
+
+    nav button {
+      flex: 1;
+      background: none;
+      border: none;
+      color: var(--muted-text);
+      font-size: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.3rem 0;
+      cursor: pointer;
+      transition: color var(--transition-duration);
+    }
+
+    nav button span.icon {
+      font-size: 1.2rem;
+      margin-bottom: 0.1rem;
+    }
+
+    nav button.active {
+      color: var(--primary);
+    }
+
+    /* Card styling */
+    .card {
+      background: var(--card-bg);
+      border-radius: var(--radius);
+      padding: 1rem;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+      margin-bottom: 1rem;
+      border: 1px solid var(--border-color);
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 0.3rem;
+      color: var(--muted-text);
+    }
+
+    input[type="number"], select {
+      width: 100%;
+      padding: 0.6rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-color);
+      background: #110b22;
+      color: var(--text-color);
+      font-size: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    input[type="number"]:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    /* Rank page */
+    #rank-display {
+      text-align: center;
+    }
+
+    #rank-art {
+      font-size: 4rem;
+      margin-bottom: 0.5rem;
+      filter: drop-shadow(0 0 10px var(--primary));
+      animation: pulse 3s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px var(--primary)); }
+      50% { transform: scale(1.05); filter: drop-shadow(0 0 15px var(--secondary)); }
+    }
+
+    #rank-name {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 0.5rem;
+      text-shadow: 0 0 5px var(--primary);
+    }
+
+    #rank-phrase {
+      font-size: 1rem;
+      color: var(--secondary);
+      margin-bottom: 1rem;
+    }
+
+    /* Radar chart container */
+    #radar-container {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border-radius: var(--radius);
+      padding: 1rem;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+      border: 1px solid var(--border-color);
+    }
+
+    /* Calculator */
+    #calc-result {
+      font-size: 1.5rem;
+      font-weight: bold;
+      text-align: center;
+      margin-top: 1rem;
+      color: var(--highlight);
+    }
+
+    /* Celebration overlay */
+    #celebration-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 6, 29, 0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s;
+    }
+
+    #celebration-overlay.active {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    #celebration-overlay h2 {
+      font-size: 2.5rem;
+      margin: 0.5rem 0;
+      color: var(--primary);
+      text-shadow: 0 0 10px var(--secondary);
+    }
+
+    #celebration-overlay p {
+      font-size: 1.2rem;
+      color: var(--secondary);
+      margin: 0.5rem;
+    }
+
+    #celebration-art {
+      font-size: 5rem;
+      margin-bottom: 0.5rem;
+      filter: drop-shadow(0 0 15px var(--highlight));
+      animation: flash 1.5s ease-in-out 2;
+    }
+
+    @keyframes flash {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+
+    .confetti {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 8px;
+      height: 8px;
+      background: var(--primary);
+      opacity: 0.8;
+      border-radius: 50%;
+      animation: confetti-fall 3s linear forwards;
+    }
+
+    @keyframes confetti-fall {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+
+  </style>
+</head>
+<body>
+  <main>
+    <!-- PRs Page -->
+    <section id="prs-page" class="page active">
+      <h2>Mes PRs</h2>
+      <p>Entrez vos meilleures performances (1RM) en kilogrammes :</p>
+      <div class="card">
+        <label for="pr-back-squat">Back Squat (Force)</label>
+        <input id="pr-back-squat" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-front-squat">Front Squat (Force)</label>
+        <input id="pr-front-squat" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-deadlift">Deadlift (Force)</label>
+        <input id="pr-deadlift" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-snatch">Snatch (Haltérophilie)</label>
+        <input id="pr-snatch" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-cleanjerk">Clean &amp; Jerk (Haltérophilie)</label>
+        <input id="pr-cleanjerk" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-jerk">Jerk (Haltérophilie)</label>
+        <input id="pr-jerk" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-strictpress">Strict Press (Pressing)</label>
+        <input id="pr-strictpress" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+
+        <label for="pr-pushjerk">Push Jerk (Pressing/Explosivité)</label>
+        <input id="pr-pushjerk" class="pr-input" type="number" min="0" step="0.5" placeholder="0" />
+      </div>
+    </section>
+
+    <!-- Rank Page -->
+    <section id="rank-page" class="page">
+      <h2>Mon Rang</h2>
+      <div id="rank-display" class="card">
+        <div id="rank-art">🌱</div>
+        <div id="rank-name">Paysan</div>
+        <div id="rank-phrase">Chaque légende a commencé par un premier rep.</div>
+      </div>
+    </section>
+
+    <!-- Radar Chart Page -->
+    <section id="octogone-page" class="page">
+      <h2>Octogone</h2>
+      <p>Visualisez vos forces en un clin d'œil sur l'octogone.</p>
+      <div id="radar-container">
+        <canvas id="radarChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Calculator Page -->
+    <section id="calc-page" class="page">
+      <h2>Calculateur de Pourcentage</h2>
+      <p>Calculez la charge à soulever en fonction d'un pourcentage de votre PR.</p>
+      <div class="card">
+        <label for="calc-movement">Mouvement</label>
+        <select id="calc-movement"></select>
+
+        <label for="calc-percentage">Pourcentage (%)</label>
+        <input id="calc-percentage" type="number" min="0" max="100" step="1" placeholder="75" />
+
+        <label for="calc-unit">Unité</label>
+        <select id="calc-unit">
+          <option value="kg">Kilogrammes (kg)</option>
+          <option value="lbs">Livres (lbs)</option>
+        </select>
+
+        <div id="calc-result">--</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Celebration overlay (hidden by default) -->
+  <div id="celebration-overlay">
+    <div id="celebration-art">🎉</div>
+    <h2 id="celebration-title"></h2>
+    <p id="celebration-phrase"></p>
+  </div>
+
+  <!-- Navigation tabs -->
+  <nav>
+    <button id="nav-prs" data-target="prs-page" class="active"><span class="icon">🏋️</span><span>PRs</span></button>
+    <button id="nav-rank" data-target="rank-page"><span class="icon">🏅</span><span>Rang</span></button>
+    <button id="nav-octogone" data-target="octogone-page"><span class="icon">🕸️</span><span>Octogone</span></button>
+    <button id="nav-calc" data-target="calc-page"><span class="icon">🔢</span><span>Calculateur</span></button>
+  </nav>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const prInputs = {
+        'Back Squat': document.getElementById('pr-back-squat'),
+        'Front Squat': document.getElementById('pr-front-squat'),
+        'Deadlift': document.getElementById('pr-deadlift'),
+        'Snatch': document.getElementById('pr-snatch'),
+        'Clean & Jerk': document.getElementById('pr-cleanjerk'),
+        'Jerk': document.getElementById('pr-jerk'),
+        'Strict Press': document.getElementById('pr-strictpress'),
+        'Push Jerk': document.getElementById('pr-pushjerk')
+      };
+
+      const normRefs = {
+        'Back Squat': 200,
+        'Front Squat': 170,
+        'Deadlift': 220,
+        'Snatch': 120,
+        'Clean & Jerk': 150,
+        'Jerk': 160,
+        'Strict Press': 100,
+        'Push Jerk': 130
+      };
+
+      const rankData = [
+        { name: 'Paysan', emoji: '🌱', phrase: 'Chaque légende a commencé par un premier rep.' },
+        { name: 'Villageois', emoji: '🪨', phrase: 'La pierre d\'aujourd\'hui est la montagne de demain.' },
+        { name: 'Guerrier', emoji: '⚔️', phrase: 'Lâche pas le fer, ton esprit est plus fort que ton corps.' },
+        { name: 'Chevalier', emoji: '🛡️', phrase: 'Tu portes l\'armure de ta détermination.' },
+        { name: 'Loup', emoji: '🐺', phrase: 'Solitaire ou en meute, tu chasses la faiblesse.' },
+        { name: 'Aigle', emoji: '🦅', phrase: 'Prends de la hauteur et domine le WOD.' },
+        { name: 'Diamant', emoji: '💎', phrase: 'Sous la pression, tu brilles encore plus fort.' },
+        { name: 'Maître', emoji: '👑', phrase: 'Ton royaume est la salle, ton règne est éternel.' },
+        { name: 'Légende', emoji: '🔥', phrase: 'Tes PRs écrivent l\'histoire, tu brûles d\'une flamme inextinguible.' },
+        { name: 'Dragon', emoji: '🐉', phrase: 'Tu n\'es plus humain. Tu es une force de la nature.' }
+      ];
+
+      let prData = {};
+      let currentRankIndex = 0;
+      let radarChart;
+
+      // Initialize PR values from localStorage
+      function loadData() {
+        const saved = localStorage.getItem('pr_data');
+        if (saved) {
+          try {
+            prData = JSON.parse(saved);
+          } catch (e) {
+            prData = {};
+          }
+        }
+        // Fill inputs
+        Object.keys(prInputs).forEach(key => {
+          const val = prData[key] || '';
+          prInputs[key].value = val;
+        });
+      }
+
+      // Save to localStorage
+      function saveData() {
+        localStorage.setItem('pr_data', JSON.stringify(prData));
+      }
+
+      // Compute normalized scores (0-100) based on norms
+      function computeNormalized() {
+        const scores = [];
+        Object.keys(prInputs).forEach(key => {
+          const val = parseFloat(prData[key]) || 0;
+          const ref = normRefs[key];
+          let score = 0;
+          if (ref > 0) {
+            score = (val / ref) * 100;
+          }
+          if (score > 100) score = 100;
+          scores.push(score);
+        });
+        return scores;
+      }
+
+      // Update rank display and check for celebration
+      function updateRank() {
+        const scores = computeNormalized();
+        const avg = scores.reduce((a,b) => a + b, 0) / scores.length;
+        // Determine rank index based on thresholds (10 each)
+        let newRank = 0;
+        if (avg >= 90) newRank = 9;
+        else if (avg >= 80) newRank = 8;
+        else if (avg >= 70) newRank = 7;
+        else if (avg >= 60) newRank = 6;
+        else if (avg >= 50) newRank = 5;
+        else if (avg >= 40) newRank = 4;
+        else if (avg >= 30) newRank = 3;
+        else if (avg >= 20) newRank = 2;
+        else if (avg >= 10) newRank = 1;
+        else newRank = 0;
+
+        const rankInfo = rankData[newRank];
+        // Update UI
+        document.getElementById('rank-art').textContent = rankInfo.emoji;
+        document.getElementById('rank-name').textContent = rankInfo.name;
+        document.getElementById('rank-phrase').textContent = rankInfo.phrase;
+
+        // Celebration if rank increased
+        if (newRank > currentRankIndex) {
+          celebrate(rankInfo);
+        }
+        currentRankIndex = newRank;
+      }
+
+      // Radar chart initialization
+      function initChart() {
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        const data = {
+          labels: Object.keys(prInputs),
+          datasets: [{
+            label: 'Score',
+            data: computeNormalized(),
+            fill: true,
+            backgroundColor: 'rgba(143, 240, 197, 0.3)',
+            borderColor: 'rgba(143, 240, 197, 1)',
+            pointBackgroundColor: 'rgba(255, 111, 207, 1)',
+            pointBorderColor: '#fff',
+            pointHoverBackgroundColor: '#fff',
+            pointHoverBorderColor: 'rgba(255, 111, 207, 1)'
+          }]
+        };
+        const options = {
+          responsive: true,
+          scales: {
+            r: {
+              beginAtZero: true,
+              min: 0,
+              max: 100,
+              grid: {
+                color: '#2c2345'
+              },
+              pointLabels: {
+                color: '#e8e6ed',
+                font: { size: 12 }
+              },
+              angleLines: {
+                color: '#2c2345'
+              },
+              ticks: {
+                backdropColor: 'transparent',
+                color: '#8f7fb4',
+                stepSize: 20,
+                showLabelBackdrop: false
+              }
+            }
+          },
+          plugins: {
+            legend: { display: false }
+          }
+        };
+        radarChart = new Chart(ctx, { type: 'radar', data, options });
+      }
+
+      function updateChart() {
+        if (!radarChart) return;
+        radarChart.data.datasets[0].data = computeNormalized();
+        radarChart.update();
+      }
+
+      // Celebration effect
+      function celebrate(rankInfo) {
+        const overlay = document.getElementById('celebration-overlay');
+        const title = document.getElementById('celebration-title');
+        const phrase = document.getElementById('celebration-phrase');
+        const art = document.getElementById('celebration-art');
+
+        art.textContent = rankInfo.emoji;
+        title.textContent = 'Nouveau Rang: ' + rankInfo.name;
+        phrase.textContent = rankInfo.phrase;
+
+        // Create confetti
+        const confettiCount = 40;
+        for (let i = 0; i < confettiCount; i++) {
+          const conf = document.createElement('span');
+          conf.classList.add('confetti');
+          conf.style.background = Math.random() < 0.5 ? 'var(--primary)' : 'var(--secondary)';
+          conf.style.left = Math.random() * 100 + '%';
+          conf.style.animationDuration = 1.5 + Math.random() * 1.5 + 's';
+          overlay.appendChild(conf);
+        }
+
+        overlay.classList.add('active');
+        setTimeout(() => {
+          overlay.classList.remove('active');
+          // Remove confetti elements
+          const confettiEls = overlay.querySelectorAll('.confetti');
+          confettiEls.forEach(el => el.remove());
+        }, 3000);
+      }
+
+      // Update calculator
+      function updateCalculator() {
+        const movementSelect = document.getElementById('calc-movement');
+        const percInput = document.getElementById('calc-percentage');
+        const unitSelect = document.getElementById('calc-unit');
+        const resultDiv = document.getElementById('calc-result');
+        const move = movementSelect.value;
+        const perc = parseFloat(percInput.value);
+        const unit = unitSelect.value;
+        if (!move || isNaN(perc) || perc < 0) {
+          resultDiv.textContent = '--';
+          return;
+        }
+        const prVal = parseFloat(prData[move]) || 0;
+        const valueKg = prVal * (perc / 100);
+        let result = valueKg;
+        let unitLabel = 'kg';
+        if (unit === 'lbs') {
+          result = valueKg * 2.20462;
+          unitLabel = 'lbs';
+        }
+        resultDiv.textContent = result.toFixed(2) + ' ' + unitLabel;
+      }
+
+      // Populate calculator movement options
+      function initCalculatorOptions() {
+        const movementSelect = document.getElementById('calc-movement');
+        movementSelect.innerHTML = '';
+        Object.keys(prInputs).forEach(key => {
+          const opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = key;
+          movementSelect.appendChild(opt);
+        });
+      }
+
+      // Navigation handling
+      function initNavigation() {
+        const navButtons = document.querySelectorAll('nav button');
+        navButtons.forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = btn.getAttribute('data-target');
+            // switch active page
+            document.querySelectorAll('section.page').forEach(sec => {
+              if (sec.id === target) sec.classList.add('active');
+              else sec.classList.remove('active');
+            });
+            // set active nav button
+            navButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+          });
+        });
+      }
+
+      // Event listeners for PR inputs
+      function initPrInputEvents() {
+        Object.keys(prInputs).forEach(key => {
+          prInputs[key].addEventListener('input', () => {
+            const val = parseFloat(prInputs[key].value);
+            if (!isNaN(val) && val >= 0) {
+              prData[key] = val;
+            } else {
+              delete prData[key];
+            }
+            saveData();
+            updateRank();
+            updateChart();
+            updateCalculator();
+          });
+        });
+      }
+
+      // Event listeners for calculator inputs
+      function initCalculatorEvents() {
+        document.getElementById('calc-movement').addEventListener('change', updateCalculator);
+        document.getElementById('calc-percentage').addEventListener('input', updateCalculator);
+        document.getElementById('calc-unit').addEventListener('change', updateCalculator);
+      }
+
+      // Initialize all
+      function init() {
+        loadData();
+        initCalculatorOptions();
+        initPrInputEvents();
+        initCalculatorEvents();
+        initNavigation();
+        initChart();
+        updateRank();
+        updateChart();
+        updateCalculator();
+      }
+
+      init();
+    });
+  </script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
